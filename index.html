@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Quiz Doors — Neon Tower + Stopwatch</title>
+<style>
+  :root{
+    --bg-dark:#071428;
+    --bg-mid:#0f2b4a;
+    --panel:#0e3a66;
+    --muted:#9fb3c9;
+    --accent:#28e0a6;
+    --neon:#4ed0ff;
+  }
+
+  html,body{
+    height:100%;
+    margin:0;
+    padding:0;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, "Helvetica Neue";
+    background: radial-gradient(800px 500px at 20% 10%, rgba(78,208,255,0.06), transparent 10%),
+                radial-gradient(700px 420px at 80% 95%, rgba(40,224,166,0.03), transparent 15%),
+                linear-gradient(180deg,var(--bg-dark),#061426 60%, #02111b 100%);
+    color:#eaf6ff;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+  }
+
+  /* starfield canvas */
+  #starfield{
+    position:fixed;
+    inset:0;
+    z-index:1;
+    pointer-events:none;
+    mix-blend-mode: screen;
+  }
+
+  .app-frame{
+    position:relative;
+    z-index:2;
+    width:100vw;
+    height:100vh;
+    display:flex;
+    align-items:stretch;
+    justify-content:center;
+    box-sizing:border-box;
+    padding:0;
+  }
+
+  .stage{
+    width:100%;
+    max-width:980px;
+    height:100%;
+    box-sizing:border-box;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:10px 14px 150px;
+    gap:8px;
+  }
+
+  .page-title{
+    width:100%;
+    max-width:980px;
+    text-align:center;
+    font-weight:900;
+    font-size:20px;
+    color:#cff9ff;
+    margin:8px 0 6px;
+    text-shadow: 0 6px 18px rgba(2,8,20,0.6);
+    letter-spacing:0.6px;
+  }
+
+  .tower-frame{
+    width:100%;
+    max-width:760px;
+    background: linear-gradient(180deg, rgba(16,44,74,0.92), rgba(8,24,44,0.88));
+    border-radius:12px;
+    padding:12px;
+    box-shadow: 0 12px 40px rgba(7,18,36,0.52);
+    border: 1px solid rgba(78,208,255,0.06);
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+
+  /* tower area now contains timer area on the left */
+  .tower-stripes{
+    height:92px;
+    border-radius:10px;
+    background: linear-gradient(180deg, rgba(30,86,138,0.88), rgba(12,42,74,0.9));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.02), 0 10px 26px rgba(12,30,60,0.5);
+    border: 1px solid rgba(78,208,255,0.05);
+    position:relative;
+    overflow:hidden;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+
+  /* Timer box that sits in tower-stripes */
+  .timer-box{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    padding:8px 14px;
+    border-radius:10px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+    border:1px solid rgba(78,208,255,0.06);
+    box-shadow: 0 8px 22px rgba(2,8,20,0.36);
+    color:#dffcff;
+    font-weight:900;
+    font-size:16px;
+  }
+  .timer-current{ font-family: monospace; font-size:18px; color:#eafff6; letter-spacing:0.8px; }
+  .timer-best{ font-family: monospace; font-size:13px; color:#bfeef3; opacity:0.9; }
+
+  .question-card{
+    background: linear-gradient(180deg, rgba(8,20,38,0.96), rgba(4,12,24,0.95));
+    padding:12px;
+    border-radius:10px;
+    box-shadow: 0 10px 30px rgba(3,8,20,0.54);
+    border:1px solid rgba(78,208,255,0.04);
+  }
+
+  .question{
+    font-size:clamp(18px, 3.6vw, 26px);
+    font-weight:800;
+    color: #eaf6ff;
+    text-align:left;
+    margin:0 4px 8px;
+    line-height:1.12;
+  }
+  .submeta{ color:var(--muted); font-size:13px; margin-bottom:8px }
+
+  .choices-block{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    margin-top:6px;
+  }
+
+  /* choice items shown as non-clickable labels (user must pick doors) */
+  .choice-text{
+    background: linear-gradient(180deg, #123a63, #0b2a4a);
+    color:#e8f9ff;
+    padding:10px 12px;
+    border-radius:10px;
+    border: 1px solid rgba(78,208,255,0.06);
+    font-weight:800;
+    font-size:14px;
+    text-align:left;
+    box-shadow: 0 8px 20px rgba(2,6,23,0.12);
+    pointer-events: none; /* non-clickable */
+    opacity: 0.98;
+  }
+
+  .doors-fixed{
+    position:fixed;
+    left:0; right:0; bottom:12px;
+    display:flex; justify-content:center; align-items:flex-end;
+    pointer-events:none; z-index:30;
+  }
+  .doors-container{
+    pointer-events:auto;
+    width:100%;
+    max-width:980px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:0 12px;
+    box-sizing:border-box;
+  }
+
+  .doors-row{
+    width:100%;
+    display:flex;
+    justify-content:center;
+    align-items:flex-end;
+    gap:18px;
+    padding:6px 6px;
+    box-sizing:border-box;
+    filter: drop-shadow(0 20px 40px rgba(6,18,40,0.48));
+  }
+
+  .door-wrap{
+    width:88px;
+    height:150px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-end;
+    position:relative;
+  }
+
+  .choice-badge{
+    position:absolute;
+    top:-28px;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:90;
+    background:rgba(3,6,12,0.86);
+    color:#dff7ff;
+    padding:6px 8px;
+    border-radius:999px;
+    font-weight:900;
+    font-size:13px;
+    box-shadow:0 8px 20px rgba(2,6,23,0.22);
+    text-align:center;
+  }
+
+  .door{
+    width:100%;
+    height:100%;
+    border-radius:12px;
+    background: linear-gradient(180deg, #0b2f57 0%, #07304e 55%, #042238 100%);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:44px;
+    box-shadow:
+      inset 0 2px 8px rgba(255,255,255,0.02),
+      0 26px 60px rgba(2,8,20,0.58);
+    cursor:pointer;
+    user-select:none;
+    transition: transform 620ms cubic-bezier(.2,.9,.2,1), opacity 360ms, box-shadow .12s;
+    position:relative;
+    z-index:100;
+    overflow:visible;
+    border: 1px solid rgba(78,208,255,0.06);
+  }
+  .door:hover{ transform: translateY(-6px); box-shadow: 0 36px 80px rgba(2,8,20,0.6); }
+  .door.disabled{ pointer-events:none; opacity:0.9; transform:none }
+
+  .door-emoji{
+    pointer-events:none;
+    font-size: clamp(120px,5.5vw,64px);
+    filter: drop-shadow(0 8px 20px rgba(78,208,255,0.12));
+  }
+
+  .back{
+    position:absolute;
+    inset:0;
+    border-radius:12px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:42px;
+    color:#fff;
+    z-index:90;
+    opacity:0;
+    transform:scale(0.92);
+    transition: opacity .32s, transform .32s, box-shadow .12s;
+    border: 1px solid rgba(255,255,255,0.02);
+    background: linear-gradient(180deg, rgba(6,20,40,0.98), rgba(4,10,24,0.96));
+  }
+  .back.visible{ opacity:1; transform:scale(1); z-index:110; }
+
+  .door.correct-glow{ box-shadow: 0 26px 60px rgba(40,224,166,0.18), inset 0 2px 12px rgba(40,224,166,0.06); }
+  .door.wrong-glow{ box-shadow: 0 26px 60px rgba(255,95,95,0.14), inset 0 2px 12px rgba(255,95,95,0.04); }
+
+  .door.open-left{ transform: translateX(-160%) rotate(-6deg) scale(.98); opacity:0; }
+  .door.open-right{ transform: translateX(160%) rotate(6deg) scale(.98); opacity:0; }
+
+  .controls{
+    width:100%;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap:18px;
+    padding:6px 6px 8px;
+    color:var(--muted);
+    font-size:14px;
+    box-sizing:border-box;
+  }
+  .btn{
+    background: linear-gradient(180deg, #28e0a6, #12b384);
+    color:#04221b;
+    padding:8px 12px;
+    border-radius:10px;
+    font-weight:800;
+    border:none;
+    cursor:pointer;
+    box-shadow: 0 12px 30px rgba(40,224,166,0.12);
+  }
+  .btn:active{ transform:translateY(1px) }
+
+  .modal-overlay{
+    position:fixed;
+    left:0; right:0; top:0; bottom:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:linear-gradient(180deg, rgba(2,6,14,0.6), rgba(2,6,14,0.75));
+    z-index:500;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .12s ease;
+  }
+  .modal-overlay.show{ pointer-events:auto; opacity:1; }
+  .modal-card{
+    background: linear-gradient(180deg,#07263f,#051c31);
+    color:#e6fbff;
+    padding:18px;
+    border-radius:12px;
+    min-width:300px;
+    max-width:560px;
+    text-align:center;
+    box-shadow: 0 30px 80px rgba(2,8,20,0.6);
+    border:1px solid rgba(78,208,255,0.06);
+  }
+  .modal-title{ font-weight:900; margin-bottom:8px; font-size:22px; color:#bff8ff; }
+  .modal-body{ color:#d8f9ff; margin-bottom:12px; white-space:pre-wrap; font-weight:800; }
+  .modal-actions{ display:flex; justify-content:center; gap:10px; }
+
+  @media (max-width:520px){
+    .stage{ padding-bottom:140px; }
+    .tower-stripes{ height:80px; }
+    .door-wrap{ width:72px; height:130px; }
+    .choice-badge{ top:-26px; font-size:12px; padding:5px 7px; }
+    .door{ font-size:34px; border-radius:10px; }
+    .question{ font-size:16px }
+    .choice-text{ font-size:14px; padding:10px 12px; }
+    .modal-card{ min-width:220px; padding:12px; }
+    .timer-box{ font-size:13px; gap:10px; padding:6px 10px; }
+    .timer-current{ font-size:16px; }
+  }
+</style>
+</head>
+<body>
+  <canvas id="starfield"></canvas>
+
+  <div class="app-frame">
+    <div class="stage">
+      <div class="page-title">MINI GAME PENGETAHUAN</div>
+
+      <div class="tower-frame" role="region" aria-label="Tower Question Panel">
+        <div class="tower-stripes" aria-hidden="true">
+          <!-- TIMER placed in this stripe -->
+          <div class="timer-box" id="timerBox" style="position:relative;">
+            <div>
+              <div style="font-size:12px;opacity:0.85">Waktu</div>
+              <div class="timer-current" id="timerNow">00:00.000</div>
+            </div>
+            <div style="text-align:left">
+              <div style="font-size:11px;opacity:0.7">Tercepat</div>
+              <div class="timer-best" id="timerBest">—</div>
+            </div>
+
+            <!-- START button moved here beside stopwatch (kept ukuran/tampilan sama) -->
+            <div style="margin-left:12px">
+              <button id="startBtn" class="btn">Mulai</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="question-card" aria-live="polite">
+          <div class="question" id="qText">Tekan "Mulai" untuk memulai</div>
+          <div class="submeta" id="meta">10 soal — salah = mulai ulang</div>
+
+          <!-- choices rendered as non-clickable labels (user picks via doors) -->
+          <div class="choices-block" id="choicesBlock" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Doors fixed bottom -->
+    <div class="doors-fixed" aria-hidden="false">
+      <div class="doors-container">
+        <div class="doors-row" id="doorsRow" aria-live="polite" aria-atomic="true"></div>
+        <div class="controls">
+          <div>
+            Skor: <strong id="score">0</strong> &nbsp;&nbsp;
+            Sisa: <strong id="left">0</strong>
+          </div>
+          <!-- NOTE: start button removed from here (now beside stopwatch) -->
+        </div>
+      </div>
+    </div>
+
+    <!-- modal -->
+    <div id="modal" class="modal-overlay" aria-hidden="true">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalBody">
+        <div id="modalTitle" class="modal-title">Judul</div>
+        <div id="modalBody" class="modal-body">Isi pesan</div>
+        <div class="modal-actions">
+          <!-- two buttons: Start (for ready) and OK (dismiss) -->
+          <button id="modalStart" class="btn">Mulai</button>
+          <button id="modalOk" class="btn">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ---------- Falling stars animation (canvas) ---------- */
+(function initStars(){
+  const canvas = document.getElementById('starfield');
+  const ctx = canvas.getContext('2d');
+  let w=canvas.width=innerWidth, h=canvas.height=innerHeight;
+  window.addEventListener('resize', ()=>{ w=canvas.width=innerWidth; h=canvas.height=innerHeight; });
+
+  const stars = [];
+  const MAX = 24;
+  for(let i=0;i<MAX;i++){
+    stars.push(makeStar(true));
+  }
+
+  function makeStar(top=false){
+    return {
+      x: Math.random()*w,
+      y: (top ? Math.random()*h*0.25 : Math.random()*h),
+      r: Math.random()*2.2 + 0.8,
+      vx: (Math.random()*0.6 - 0.3),
+      vy: Math.random()*1.6 + 0.6,
+      alpha: Math.random()*0.6 + 0.2,
+      life: Math.random()*300 + 120,
+      ttl: 0,
+      glow: Math.random()*6 + 2
+    };
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,w,h);
+    const g = ctx.createLinearGradient(0,0,0,h);
+    g.addColorStop(0, 'rgba(78,200,255,0.02)');
+    g.addColorStop(1, 'rgba(20,40,60,0.02)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,w,h);
+
+    for(let i=0;i<stars.length;i++){
+      const s=stars[i];
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(190,245,255,${s.alpha})`;
+      ctx.shadowColor = 'rgba(78,208,255,0.9)';
+      ctx.shadowBlur = s.glow;
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      s.x += s.vx;
+      s.y += s.vy;
+      s.ttl++;
+      if(s.y > h + 20 || s.x < -30 || s.x > w + 30 || s.ttl > s.life){
+        stars[i] = makeStar(Math.random() < 0.66);
+        stars[i].x = Math.random()*w;
+        stars[i].y = -10;
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+
+/* ---------- Quiz data & logic ---------- */
+const QUESTIONS = [
+  { text: 'Teks eksposisi bertujuan untuk …', choices: ['Menghibur pembaca','Menjelaskan informasi secara logis','Menceritakan peristiwa lucu','Menyajikan dialog antar tokoh'], correct:1 },
+  { text: 'Struktur utama teks anekdot adalah …', choices: ['Pengenalan – Masalah – Penyelesaian','Orientasi – Krisis – Reaksi – Koda','Tesis – Argumen – Penegasan ulang','Orientasi – Klimaks – Penutup'], correct:1 },
+  { text: 'Ciri penting teks debat adalah …', choices: ['Menggunakan humor untuk menyindir','Mengemukakan pendapat disertai argumen','Menyajikan langkah-langkah','Berisi kalimat persuasif'], correct:1 },
+  { text: 'Agar vlog terlihat lebih menarik dan profesional, teknik pengambilan gambar yang disarankan adalah …', choices: ['Menggunakan kamera statis tanpa gerakan','Menggunakan angle yang bervariasi dan pencahayaan yang baik','Menghindari penggunaan pencahayaan tambahan','Selalu merekam dalam kondisi gelap'], correct:1 },
+  { text: 'Agar vlog mudah dipahami penonton, alur penyampaian isi vlog sebaiknya …', choices: ['Acak dan tidak berurutan','Melompat-lompat tanpa penghubung','Disusun secara runtut dari pembukaan, isi, hingga penutup','Berisi banyak pengulangan'], correct:2 },
+  { text: 'Batuan beku yang membeku di bawah permukaan bumi disebut …', choices: ['Intrusif','Ekstrusif','Sedimen','Metamorf'], correct:0 },
+  { text: 'Gempa bumi yang terjadi akibat pergerakan lempeng disebut …', choices: ['Gempa vulkanik','Gempa terban','Gempa tektonik','Gempa buatan'], correct:2 },
+  { text: 'Garis pada peta yang menghubungkan titik-titik dengan ketinggian yang sama disebut …', choices: ['Isobar','Isohipsa (kontur)','Isohyet','Isoterm'], correct:1 },
+  { text: 'Jenis fauna seperti harimau, orang utan, gajah, dan badak banyak ditemukan di bagian barat Indonesia. Wilayah tersebut termasuk zona fauna …', choices: ['Australis','Peralihan (Wallacea)','Asiatis','Neotropik'], correct:2 },
+  { text: 'Perbedaan flora antara wilayah Indonesia barat dan timur dipengaruhi oleh …', choices: ['Perbedaan penggunaan lahan','Perbedaan curah hujan dan iklim','Jumlah penduduk','Aktivitas industri'], correct:1 }
+];
+
+let pool = [], current = [], qIndex = 0, score = 0, animating = false;
+
+/* ---------- Timer / High score ---------- */
+let timerInterval = null;
+let startTime = 0;
+let elapsed = 0;
+const timerNowEl = document.getElementById('timerNow');
+const timerBestEl = document.getElementById('timerBest');
+const TIMER_STORAGE_KEY = 'quiz_doors_best_time_neon';
+
+/* format ms -> mm:ss.mmm */
+function formatTime(ms){
+  if(ms === null || ms === undefined) return '—';
+  const total = Math.max(0, Math.floor(ms));
+  const minutes = Math.floor(total / 60000);
+  const seconds = Math.floor((total % 60000) / 1000);
+  const milliseconds = total % 1000;
+  return `${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}.${String(milliseconds).padStart(3,'0')}`;
+}
+
+function loadBestTime(){
+  const v = localStorage.getItem(TIMER_STORAGE_KEY);
+  if(v){
+    const t = Number(v);
+    if(!isNaN(t) && t > 0){
+      timerBestEl.innerText = formatTime(t);
+      return t;
+    }
+  }
+  timerBestEl.innerText = '—';
+  return null;
+}
+let bestTime = loadBestTime();
+
+function startTimer(){
+  stopTimer(); // ensure cleared
+  startTime = performance.now();
+  timerNowEl.innerText = formatTime(0);
+  timerInterval = setInterval(()=>{
+    elapsed = performance.now() - startTime;
+    timerNowEl.innerText = formatTime(elapsed);
+  }, 40);
+}
+function stopTimer(){
+  if(timerInterval){
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+  // leave timerNow showing final elapsed
+}
+
+/* update best if faster; return true if improved */
+function updateBestIfBetter(ms){
+  if(ms == null) return false;
+  const prev = bestTime;
+  if(prev === null || ms < prev){
+    bestTime = ms;
+    localStorage.setItem(TIMER_STORAGE_KEY, String(Math.floor(ms)));
+    timerBestEl.innerText = formatTime(Math.floor(ms));
+    return true;
+  }
+  return false;
+}
+
+/* ---------- DOM refs ---------- */
+const qText = document.getElementById('qText');
+const meta = document.getElementById('meta');
+const doorsRow = document.getElementById('doorsRow');
+const startBtn = document.getElementById('startBtn');
+const scoreEl = document.getElementById('score');
+const leftEl = document.getElementById('left');
+const modal = document.getElementById('modal');
+const modalTitle = document.getElementById('modalTitle');
+const modalBody = document.getElementById('modalBody');
+const modalOk = document.getElementById('modalOk');
+const modalStart = document.getElementById('modalStart');
+const choicesBlock = document.getElementById('choicesBlock');
+
+/* ---------- Audio (kept) ---------- */
+let audioCtx = null;
+function ensureAudio(){ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+function playCreak(){ try{ const ctx=ensureAudio(); const o=ctx.createOscillator(), g=ctx.createGain(), f=ctx.createBiquadFilter(); o.type='sawtooth'; o.frequency.setValueAtTime(160, ctx.currentTime); f.type='lowpass'; f.frequency.setValueAtTime(900, ctx.currentTime); g.gain.setValueAtTime(0, ctx.currentTime); g.gain.linearRampToValueAtTime(0.12, ctx.currentTime+0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+0.6); o.connect(f); f.connect(g); g.connect(ctx.destination); o.start(); setTimeout(()=>o.stop(),600);}catch(e){}}
+function playCorrect(){ try{ const ctx=ensureAudio(); const t=ctx.currentTime; [880,1200,1600].forEach((f,i)=>{ const o=ctx.createOscillator(), g=ctx.createGain(); o.type='sine'; o.frequency.setValueAtTime(f, t + i*0.06); g.gain.setValueAtTime(0, t + i*0.06); g.gain.linearRampToValueAtTime(0.18, t + i*0.06 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i*0.06 + 0.22); o.connect(g); g.connect(ctx.destination); o.start(t + i*0.06); o.stop(t + i*0.06 + 0.22); }); }catch(e){}}
+function playWrong(){ try{ const ctx=ensureAudio(); const o=ctx.createOscillator(), g=ctx.createGain(); o.type='square'; o.frequency.setValueAtTime(90, ctx.currentTime); g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.linearRampToValueAtTime(0.18, ctx.currentTime+0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+0.9); o.connect(g); g.connect(ctx.destination); o.start(); setTimeout(()=>o.stop(),700);}catch(e){}}
+
+/* helpers */
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] } return a; }
+function pickSet(){ pool = QUESTIONS.slice(); pool = shuffle(pool); current = pool.slice(0,10); }
+
+/* build doors + choices */ 
+function buildDoors(){
+  doorsRow.innerHTML = '';
+  const q = current[qIndex] || { choices: ['','','',''] };
+  for(let i=0;i<4;i++){
+    const wrap = document.createElement('div'); wrap.className='door-wrap';
+    const badge = document.createElement('div'); badge.className='choice-badge'; badge.innerText = String.fromCharCode(65+i)+'.';
+    const back = document.createElement('div'); back.className='back';
+    const backEmoji = document.createElement('div'); backEmoji.className='back-emoji'; backEmoji.style.fontSize='48px';
+    back.appendChild(backEmoji);
+    const door = document.createElement('div'); door.className='door'; door.dataset.idx = i;
+    const emoji = document.createElement('div'); emoji.className='door-emoji'; emoji.innerText = '🚪';
+    door.appendChild(emoji);
+
+    wrap.appendChild(badge);
+    wrap.appendChild(back);
+    wrap.appendChild(door);
+    doorsRow.appendChild(wrap);
+
+    door.addEventListener('click', ()=> chooseDoor(i, door, back, backEmoji));
+  }
+  renderChoicesList(q.choices);
+}
+
+/* choices list under question (non-clickable labels) */
+function renderChoicesList(choices){
+  choicesBlock.innerHTML = '';
+  choices.forEach((c,i)=>{
+    const div = document.createElement('div');
+    div.className = 'choice-text';
+    div.innerText = `${String.fromCharCode(65+i)}. ${c}`;
+    // non-clickable: pointer-events none & aria attributes if needed
+    div.setAttribute('aria-hidden','false');
+    choicesBlock.appendChild(div);
+  });
+}
+
+/* start game */
+function startGame(){
+  try{ ensureAudio().resume().catch(()=>{}); }catch(e){}
+  pickSet();
+  qIndex=0; score=0; animating=false;
+  scoreEl.innerText = score;
+  leftEl.innerText = current.length - qIndex;
+  qText.innerText = current[qIndex].text;
+  meta.innerText = 'Pilih jawaban dengan mengetuk pintu (1-4)';
+  buildDoors();
+  startBtn.innerText = 'Mulai/Ulang';
+  if(document.querySelector('.tower-frame')) document.querySelector('.tower-frame').scrollTop = 0;
+  // start timer
+  startTimer();
+}
+
+/* modal helpers (with Start + OK for wrong) */
+function showWrongModal(message){
+  modalTitle.innerText = 'Jawaban Salah';
+  modalBody.innerText = message;
+  modal.classList.add('show'); modal.setAttribute('aria-hidden','false');
+
+  // Show both buttons: Start (mulai) and OK (dismiss)
+  modalStart.style.display = 'inline-block';
+  modalOk.style.display = 'inline-block';
+
+  // detach previous handlers
+  modalStart.onclick = modalOk.onclick = null;
+
+  modalStart.onclick = function(){
+    modal.classList.remove('show'); modal.setAttribute('aria-hidden','true');
+    setTimeout(()=>{ startGame(); }, 80);
+  };
+  modalOk.onclick = function(){
+    modal.classList.remove('show'); modal.setAttribute('aria-hidden','true');
+    // do not auto-start — player can press Mulai manually
+  };
+}
+
+function showWinModal(message){
+  modalTitle.innerText = '🏆';
+  modalBody.innerText = message;
+  modal.classList.add('show'); modal.setAttribute('aria-hidden','false');
+
+  // For win modal we only show the OK button (but OK will restart)
+  modalStart.style.display = 'none';
+  modalOk.style.display = 'inline-block';
+
+  modalOk.onclick = function(){
+    modal.classList.remove('show'); modal.setAttribute('aria-hidden','true');
+    setTimeout(()=>{ startGame(); }, 80);
+  };
+}
+
+/* choose door logic */
+function chooseDoor(slotIndex, doorEl, backEl, backEmojiEl){
+  if(animating) return;
+  animating=true;
+  const choiceIdx = slotIndex;
+  const q = current[qIndex];
+  const correctIdx = q.correct;
+  document.querySelectorAll('.door').forEach(d=>d.classList.add('disabled'));
+  // choice-buttons are non-clickable now; no need to disable them
+  playCreak();
+
+  backEmojiEl.innerText = (choiceIdx === correctIdx) ? '✅' : '💀';
+  backEl.classList.add('visible');
+
+  if(slotIndex <= 1) doorEl.classList.add('open-left'); else doorEl.classList.add('open-right');
+  if(choiceIdx === correctIdx) doorEl.classList.add('correct-glow'); else doorEl.classList.add('wrong-glow');
+
+  setTimeout(()=>{
+    if(choiceIdx === correctIdx){
+      playCorrect();
+      score++; qIndex++;
+      scoreEl.innerText = score;
+      leftEl.innerText = current.length - qIndex;
+      if(qIndex < current.length){
+        qText.innerText = current[qIndex].text;
+        meta.innerText = 'Benar! Lanjut...';
+        setTimeout(()=>{ resetDoors(); animating=false; buildDoors(); meta.innerText='Pilih jawaban dengan mengetuk pintu (1-4)'; },420);
+      } else {
+        // stop timer and compute elapsed
+        stopTimer();
+        const finalMs = Math.floor(elapsed || 0);
+        const improved = updateBestIfBetter(finalMs);
+        const timeMsg = `Waktu anda: ${formatTime(finalMs)}${improved ? '\ Baru! Rekor tercepat.' : ''}`;
+        const winMessage = `Selamat anda menjawab semua pertanyaan dengan benar\ ${timeMsg}`;
+        showWinModal(winMessage);
+        meta.innerText = 'Selesai — Anda menjawab semua soal!';
+      }
+    } else {
+      playWrong();
+      // reveal correct door as before
+      const wraps=document.querySelectorAll('.door-wrap'); const correctWrap = wraps[correctIdx];
+      if(correctWrap){
+        const correctDoor = correctWrap.querySelector('.door');
+        const correctBack = correctWrap.querySelector('.back');
+        const correctBackEmoji = correctBack.querySelector('.back-emoji');
+        correctBackEmoji.innerText='✅';
+        correctBack.classList.add('visible');
+        if(correctIdx <= 1) correctDoor.classList.add('open-left'); else correctDoor.classList.add('open-right');
+        correctDoor.classList.add('correct-glow');
+      }
+
+      // stop timer because game restarts on wrong (we let player decide when to restart)
+      stopTimer();
+      elapsed = 0;
+      timerNowEl.innerText = formatTime(0);
+
+      const letter = String.fromCharCode(65 + correctIdx);
+      const correctText = current[qIndex].choices[correctIdx] || '';
+      const message = `Jawaban Anda salah.\nYang benar adalah ${letter}. ${correctText}\n\nTekan "Mulai" jika sudah siap mencoba lagi.`;
+      showWrongModal(message);
+      meta.innerText = 'Salah — tekan Mulai saat siap';
+    }
+  },740);
+}
+
+function resetDoors(){
+  doorsRow.querySelectorAll('.door').forEach(d=>{
+    d.classList.remove('open-left','open-right','disabled','correct-glow','wrong-glow');
+  });
+  doorsRow.querySelectorAll('.back').forEach(b=>{
+    b.classList.remove('visible');
+    const em = b.querySelector('.back-emoji'); if(em) em.innerText='';
+  });
+}
+
+/* keyboard support */
+document.addEventListener('keydown', e=>{
+  if(e.key >= '1' && e.key <= '4'){
+    const n = Number(e.key)-1;
+    const doorWraps = document.querySelectorAll('.door-wrap');
+    if(doorWraps[n]){
+      const door = doorWraps[n].querySelector('.door');
+      door.click();
+    }
+  }
+});
+
+/* init */
+buildDoors();
+leftEl.innerText = QUESTIONS.length;
+startBtn.addEventListener('click', startGame);
+loadBestTime();
+</script>
+</body>
+</html>
